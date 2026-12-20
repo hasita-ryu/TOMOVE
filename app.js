@@ -42,11 +42,19 @@ const brand=()=>'<div class="auth-logo">'+ico('logo')+'<span class="brand-word">
 // Keep the navigation mounted across tab changes so its shape and icons can animate.
 const navCenters=[65,155,245,335];
 const navIndex=()=>Math.max(0,navs.findIndex(([s])=>s===currentNav()));
-function navPath(x,lift=34,span=52){
-  // A symmetric crest stays centered on its icon, even at the end caps.
-  const top=38,peak=top-lift,half=Math.min(span,x-4,396-x);
-  const left=x-half,right=x+half,capLeft=Math.min(30,left),capRight=Math.max(370,right);
-  return `M${capLeft} ${top} H${left} C${left+half*.46} ${top} ${x-half*.48} ${peak} ${x} ${peak} C${x+half*.48} ${peak} ${right-half*.46} ${top} ${right} ${top} H${capRight} Q399 ${top} 399 67 V77 Q399 106 370 106 H30 Q1 106 1 77 V67 Q1 ${top} ${capLeft} ${top} Z`;
+function navWidth(){
+  const viewport=document.documentElement?.clientWidth||window.innerWidth||424;
+  return Math.min(Math.max(1,viewport-24),456);
+}
+function navPath(x,width=navWidth()){
+  // Match the upper circular outline to the round selected icon in physical CSS pixels.
+  const top=38,unit=400/width,edge=Math.min(x-3,397-x);
+  const r=Math.max(1,Math.min(width<=326?29:31,edge/unit-8)),rx=r*unit;
+  const angle=Math.PI/10,sin=Math.sin(angle),cos=Math.cos(angle);
+  const half=Math.min(edge,(r+10)*unit),left=x-half,right=x+half;
+  const jl=x-rx*cos,jr=x+rx*cos,jy=top-r*sin,tangent=5;
+  const capLeft=Math.min(30,left),capRight=Math.max(370,right);
+  return `M${capLeft} ${top} H${left} C${left+(jl-left)*.52} ${top} ${jl-tangent*unit*sin} ${jy+tangent*cos} ${jl} ${jy} A${rx} ${r} 0 0 1 ${jr} ${jy} C${jr+tangent*unit*sin} ${jy+tangent*cos} ${right-(right-jr)*.52} ${top} ${right} ${top} H${capRight} Q399 ${top} 399 67 V77 Q399 106 370 106 H30 Q1 106 1 77 V67 Q1 ${top} ${capLeft} ${top} Z`;
 }
 const nav=()=>'<nav class="bottom-nav" aria-label="メインナビゲーション" data-nav-x="'+navCenters[navIndex()]+'" data-nav-target="'+navCenters[navIndex()]+'"><svg class="nav-surface" viewBox="0 0 400 108" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="nav-shape" d="'+navPath(navCenters[navIndex()])+'"/></svg>'+navs.map(([s,i,n])=>'<button type="button" class="nav-item '+(currentNav()===s?'active':'')+'" data-action="nav:'+s+'" '+(currentNav()===s?'aria-current="page"':'')+'><span class="nav-icon">'+ico(i)+'</span><span class="nav-label">'+esc(n)+'</span></button>').join('')+'</nav>';
 const navFrames=new WeakMap();
@@ -64,7 +72,7 @@ function syncNav(el){
   el.dataset.navTarget=String(target);
   cancelNavMotion(el);
   const path=el.querySelector('.nav-shape'),from=Number(el.dataset.navX)||target;
-  const set=(x,lift=34,span=52)=>{el.dataset.navX=String(x);path.setAttribute('d',navPath(x,lift,span))};
+  const set=x=>{el.dataset.navX=String(x);path.setAttribute('d',navPath(x))};
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||!path){if(path)set(target);return}
   const began=performance.now(),duration=330;
   const direction=Math.sign(target-from),travel=Math.abs(target-from),overshoot=Math.min(7,travel*.10)*direction;
@@ -72,22 +80,26 @@ function syncNav(el){
   const animate=now=>{
     if(!el.isConnected){navFrames.delete(el);return}
     const t=Math.min(1,Math.max(0,(now-began)/duration));
-    let x,lift,span;
+    let x;
     if(t<.53){
-      const u=t/.53,e=1-Math.pow(1-u,3),soft=Math.sin(Math.PI*u);
-      x=from+(target+overshoot-from)*e;lift=34-3*soft;span=52+4*soft;
+      const u=t/.53,e=1-Math.pow(1-u,3);
+      x=from+(target+overshoot-from)*e;
     }else if(t<.80){
       const u=(t-.53)/.27,e=smooth(u);
-      x=target+overshoot*(1-1.30*e);lift=34+3*Math.sin(Math.PI*u);span=52;
+      x=target+overshoot*(1-1.30*e);
     }else{
       const u=(t-.80)/.20,e=smooth(u);
-      x=target-overshoot*.30*(1-e);lift=34;span=52;
+      x=target-overshoot*.30*(1-e);
     }
-    set(t===1?target:x,lift,span);
+    set(t===1?target:x);
     if(t<1)navFrames.set(el,requestAnimationFrame(animate));else navFrames.delete(el);
   };
   navFrames.set(el,requestAnimationFrame(animate));
 }
+window.addEventListener('resize',()=>{
+  const el=app.querySelector(':scope > .bottom-nav'),path=el?.querySelector('.nav-shape');
+  if(path)path.setAttribute('d',navPath(Number(el.dataset.navX)||navCenters[navIndex()]));
+});
 function renderView(out){
   const previous=app.querySelector(':scope > .bottom-nav');
   if(!previous||!currentNav()){if(previous)cancelNavMotion(previous);app.innerHTML=out;return}
