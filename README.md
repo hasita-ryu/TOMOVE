@@ -1,28 +1,26 @@
 # TOMOVE
 
-友達と一緒にトレーニングを続けるためのスマートフォン向けWebアプリ。
-フロントエンドはビルド不要のHTML/CSS/JS。基本色は #393939、アクセント #FF542E。
+友達と一緒にトレーニングを続けるためのスマートフォン向けWebアプリ。基本色 #393939、アクセント #FF542E。静的HTML/CSS/JS + Supabase。
 
-## まず試す
-`index.html` と同じ階層の全ファイルを静的サーバーで公開する。初期状態はデモモードで、サンプルの友達や記録は架空のデータです。ブラウザ内保存で、異なる端末には同期されません。
-長押しで開始→長押しで終了・確認、時間の減算、部位・種目・メモを保存、ランキングの期間と指標の切替、友達検索・承認・編集等が操作可能です。日数は対象期間内のユニークなトレーニング日数です。
-対応ブラウザではボタン・選択操作・長押しの完了・保存時に短い振動フィードバックを返します。設定の「操作時の振動」で端末ごとに無効にできます。Vibration API非対応のブラウザ（iPhone Safari等）では振動しません。
+## 公開先
+- 本番: https://hasita-ryu.github.io/TOMOVE/
+- デモ（架空データ・端末内保存、本番とは分離）: https://hasita-ryu.github.io/TOMOVE/?demo=1
 
-## GitHub Pagesで公開する
-1. 新規リポジトリ TOMOVE を作成し、このZIPを展開し、ファイルすべてをリポジトリのルートにアップロードする（または `docs/` 内に置く）。
-2. Settings → Pages → Deploy from a branch → main とルート（または /docs）を選択。
-3. 公開URLで確認する。HTTPSとスマホのホーム画面追加に対応するためのmanifestを同梱しています。オフライン動作は保証していません。
+## 本番環境の状態
+Supabase FreeのTOMOVEプロジェクト（東京）に接続。DB初期マイグレーション適用済み。4テーブルのRLSを有効化し、本人のみ詳細記録を閲覧でき、承認済みの友達には今日・今週・今月の集計のみを返す。日付の区切りは日本時間。友達申請の認可・集計はDB側で制御。
 
-## Supabaseで本番のログイン・友達共有を接続する
-このプロジェクトはまだ実際のSupabaseインスタンスに接続・テストされていません。以下は接続用に同梱した実装です。
+新規登録・再設定・メール変更はSMTPとAuth URL設定が完了するまで一時停止（config.jsのmailReady=false）。認証メール送信、実機ログイン、複数アカウントでのブラウザー動作確認は未完了。
 
-1. Supabaseの新規Freeプロジェクトを作成。
-2. SQL Editorに `supabase/schema.sql` の全内容を貼り付け、新規DBで1回実行する。RLSを全テーブルに設定し、トレーニングの詳細記録は本人のみ閲覧でき、承認済みの友達は今日の合計時間と今週・今月の合計時間・日数のみ閲覧できる設計。集計の区切りは日本時間。以前のschema.sqlを実行済みの場合は、再実行せずsupabase/privacy_migration.sqlを1回実行してください。既存DBの場合はプライバシー対応後に `supabase/today_totals_migration.sql` も実行してください（新規DBでは不要）。未適用のDBでは今日の時間が「未取得」と表示されます。
-3. Authentication → URL ConfigurationのSite URLと許可リダイレクトURLに実際のGitHub Pages URLを登録する。
-4. `config.js` の supabaseUrl と supabaseAnonKey にProject URLと公開用 publishable/anon keyを設定し、公開ファイルを更新する。**service_role、secret key、メールパスワードは決して埋め込まないこと。**
-5. メールとパスワードによる登録・ログインを有効化。実運用での確認メール送信やレート制限についてはSupabaseのSMTP設定も必要に応じて確認する。
-6. Google認証も利用する場合のみSupabaseのGoogleプロバイダーを設定し、config.js の googleEnabled を true にする。
-7. 2つのテストアカウントで、登録、メール確認、ログイン、ID検索、申請・承認、集計の共有、他者の詳細記録の拒否、解除後のアクセス制限、アカウント削除を検証する。
+## 運用手順
+1. Authentication > URL ConfigurationでSite URLとRedirect URLsを本番URLに設定する。
+2. Authentication > SMTP Settingsで認証メール送信用のSMTPを設定する。メール確認は有効にする。
+3. 送信サービスを設定・テストした後、config.jsのmailReadyをtrueに変更し、index.htmlのconfig.jsキャッシュバージョンを更新する。
+4. 2つのテストアカウントで登録・確認メール・ログイン・再設定・友達の申請/承認・集計・解除を確認する。
+5. config.jsには公開用publishable keyのみを含める。service_role、秘密鍵、SMTPパスワードをコミットしない。
 
-データ読み込みは画面初期化と操作後の再取得。通信が失敗した場合はエラーを表示する。
-デモと本番の記録は別物です。デモ画面では本物のログインやメール送信は行いません。
+## DBのセットアップ・検証
+- supabase/schema.sql: 新規DBの初期スキーマ。本番は適用済みのため再実行不要。
+- supabase/rls_test.sql: テスト専用SQL（架空ユーザーをトランザクション内で作成し、最後にROLLBACK）。新規DBで本人・未承認・承認済み・第三者・解除・匿名の権限テストに合格済み。メール認証とブラウザー操作のテストとは別。
+- 旧 migration ファイルは既存の試作DB用。今回の新規本番DBには実行不要。
+
+対応ブラウザーではボタン・選択・長押し・保存などに短い振動を返す。iPhone Safari等、Vibration API非対応端末では振動しない。オフライン動作は保証しない。

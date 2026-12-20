@@ -2,7 +2,7 @@
 -- RLS is enabled for every public table. Do not paste a service_role key in the frontend.
 begin;
 create schema if not exists tomove_private;
-revoke all on schema tomove_private from public;
+revoke all on schema tomove_private from public,anon;
 grant usage on schema tomove_private to authenticated;
 create table public.profiles (
  id uuid primary key references auth.users(id) on delete cascade,
@@ -81,13 +81,13 @@ grant update(duration_seconds,parts,exercises,memo) on public.workouts to authen
 grant delete on public.workouts to authenticated;
 grant insert(workout_id,user_id),delete on public.likes to authenticated;
 -- Exact user ID search only; doesn't expose records or emails.
-create function public.find_user_by_id(query_id text)
+create function tomove_private.find_user_by_id(query_id text)
  returns table(id uuid,name text,username text)
  language sql stable security definer set search_path = '' as $$
  select p.id,p.name,p.username from public.profiles p
- where (select auth.uid()) is not null and p.username=lower(btrim(query_id)) limit 1;
+ where (select auth.uid()) is not null and exists(select 1 from public.profiles me where me.id=(select auth.uid())) and p.username=lower(btrim(query_id)) limit 1;
 $$;
-create function public.send_friend_request(other_id uuid)
+create function tomove_private.send_friend_request(other_id uuid)
  returns void language plpgsql security definer set search_path = '' as $$
  declare caller uuid := auth.uid();
  begin
@@ -95,21 +95,21 @@ create function public.send_friend_request(other_id uuid)
   insert into public.friendships(requester,addressee,status) values(caller,other_id,'pending') on conflict do nothing;
  end;
 $$;
-create function public.accept_friend_request(request_id uuid)
+create function tomove_private.accept_friend_request(request_id uuid)
  returns void language plpgsql security definer set search_path = '' as $$
  begin
   update public.friendships set status='accepted' where id=request_id and addressee=auth.uid() and status='pending';
   if not found then raise exception 'Request not found'; end if;
  end;
 $$;
-create function public.remove_friendship(request_id uuid)
+create function tomove_private.remove_friendship(request_id uuid)
  returns void language plpgsql security definer set search_path = '' as $$
  begin
   delete from public.friendships where id=request_id and auth.uid() in (requester,addressee);
   if not found then raise exception 'Request not found'; end if;
  end;
 $$;
-create function public.delete_my_account()
+create function tomove_private.delete_my_account()
  returns void language plpgsql security definer set search_path = '' as $$
  declare caller uuid := auth.uid();
  begin
@@ -117,11 +117,11 @@ create function public.delete_my_account()
   delete from auth.users where id=caller;
  end;
 $$;
-revoke all on function public.find_user_by_id(text),public.send_friend_request(uuid),public.accept_friend_request(uuid),public.remove_friendship(uuid),public.delete_my_account() from public,anon;
-grant execute on function public.find_user_by_id(text),public.send_friend_request(uuid),public.accept_friend_request(uuid),public.remove_friendship(uuid),public.delete_my_account() to authenticated;
+revoke all on function tomove_private.find_user_by_id(text),tomove_private.send_friend_request(uuid),tomove_private.accept_friend_request(uuid),tomove_private.remove_friendship(uuid),tomove_private.delete_my_account() from public,anon;
+grant execute on function tomove_private.find_user_by_id(text),tomove_private.send_friend_request(uuid),tomove_private.accept_friend_request(uuid),tomove_private.remove_friendship(uuid),tomove_private.delete_my_account() to authenticated;
 -- Friends receive aggregate totals for the current calendar week/month (Japan time).
 -- No date-by-date or individual workout data is returned, and no arbitrary date range is accepted.
-create or replace function public.get_friend_training_totals()
+create or replace function tomove_private.get_friend_training_totals()
  returns table(user_id uuid,week_seconds bigint,week_days bigint,month_seconds bigint,month_days bigint)
  language sql stable security definer set search_path = '' as $$
  with day_bound as (
@@ -145,10 +145,10 @@ create or replace function public.get_friend_training_totals()
    and w.workout_date between least(b.week_start,b.month_start) and b.current_day
  group by f.friend_id;
  $$;
-revoke all on function public.get_friend_training_totals() from public,anon;
-grant execute on function public.get_friend_training_totals() to authenticated;
+revoke all on function tomove_private.get_friend_training_totals() from public,anon;
+grant execute on function tomove_private.get_friend_training_totals() to authenticated;
 -- Current day only, Japan time. No arbitrary dates or detail records are exposed.
-create or replace function public.get_friend_training_today()
+create or replace function tomove_private.get_friend_training_today()
  returns table(user_id uuid,today_date date,today_seconds bigint)
  language sql stable security definer set search_path = '' as $$
  with day_bound as (
@@ -166,6 +166,56 @@ create or replace function public.get_friend_training_today()
    and w.workout_date=b.current_day
  group by f.friend_id,b.current_day;
  $$;
+revoke all on function tomove_private.get_friend_training_today() from public,anon;
+grant execute on function tomove_private.get_friend_training_today() to authenticated;
+-- Only the invoker wrappers are exposed through PostgREST. Privileged implementations stay in the private schema.
+create or replace function public.find_user_by_id(query_id text)
+ returns table(id uuid,name text,username text) language sql stable security invoker set search_path = '' as $$
+ select * from tomove_private.find_user_by_id(query_id);
+$$;
+revoke all on function public.find_user_by_id(text) from public,anon;
+grant execute on function public.find_user_by_id(text) to authenticated;
+
+create or replace function public.send_friend_request(other_id uuid)
+ returns void language sql security invoker set search_path = '' as $$
+ select tomove_private.send_friend_request(other_id);
+$$;
+revoke all on function public.send_friend_request(uuid) from public,anon;
+grant execute on function public.send_friend_request(uuid) to authenticated;
+
+create or replace function public.accept_friend_request(request_id uuid)
+ returns void language sql security invoker set search_path = '' as $$
+ select tomove_private.accept_friend_request(request_id);
+$$;
+revoke all on function public.accept_friend_request(uuid) from public,anon;
+grant execute on function public.accept_friend_request(uuid) to authenticated;
+
+create or replace function public.remove_friendship(request_id uuid)
+ returns void language sql security invoker set search_path = '' as $$
+ select tomove_private.remove_friendship(request_id);
+$$;
+revoke all on function public.remove_friendship(uuid) from public,anon;
+grant execute on function public.remove_friendship(uuid) to authenticated;
+
+create or replace function public.delete_my_account()
+ returns void language sql security invoker set search_path = '' as $$
+ select tomove_private.delete_my_account();
+$$;
+revoke all on function public.delete_my_account() from public,anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+create or replace function public.get_friend_training_totals()
+ returns table(user_id uuid,week_seconds bigint,week_days bigint,month_seconds bigint,month_days bigint) language sql stable security invoker set search_path = '' as $$
+ select * from tomove_private.get_friend_training_totals();
+$$;
+revoke all on function public.get_friend_training_totals() from public,anon;
+grant execute on function public.get_friend_training_totals() to authenticated;
+
+create or replace function public.get_friend_training_today()
+ returns table(user_id uuid,today_date date,today_seconds bigint) language sql stable security invoker set search_path = '' as $$
+ select * from tomove_private.get_friend_training_today();
+$$;
 revoke all on function public.get_friend_training_today() from public,anon;
 grant execute on function public.get_friend_training_today() to authenticated;
+
 commit;

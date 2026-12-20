@@ -1,3 +1,7 @@
-// Supabaseを接続する場合は public/publishable key のみを設定する。
-// service_role key や秘密鍵をここに置かないこと。
-window.TOMOVE_CONFIG = { supabaseUrl: "", supabaseAnonKey: "", googleEnabled: false };
+// 公開用のSupabase publishable keyのみ。秘密鍵はここに入れないこと。
+window.TOMOVE_CONFIG = {
+  "supabaseUrl": "https://xpckgyxgmfkuaklrmhrv.supabase.co",
+  "supabaseAnonKey": "sb_publishable_K5ilAZdYPixLLlto_9frzA_vDllBFp2",
+  "googleEnabled": false,
+  "mailReady": false
+};
