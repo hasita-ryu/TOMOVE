@@ -39,7 +39,52 @@ const navs=[['home','home','ホーム'],['measure','clock','計測'],['friends',
 const currentNav=()=>screen==='home'?'home':(screen==='measure'||screen==='timer')?'measure':screen==='friends'?'friends':(screen==='profile'||screen==='history')?'profile':'';
 const header=(title,back=true,act='')=>'<header class="topbar">'+(back?'<button class="back" data-action="back" aria-label="戻る">'+ico('back')+'</button>':'')+(title?'<div class="page-title">'+esc(title)+'</div>':'<div class="brand">'+ico('logo')+'<span class="brand-word">TOMOVE</span></div>')+'<div class="top-actions">'+act+'</div></header>';
 const brand=()=>'<div class="auth-logo">'+ico('logo')+'<span class="brand-word">TOMOVE</span></div>';
-const nav=()=>'<nav class="bottom-nav" aria-label="メインナビゲーション">'+navs.map(([s,i,n])=>'<button class="nav-item '+(currentNav()===s?'active':'')+'" data-action="nav:'+s+'" '+(currentNav()===s?'aria-current="page"':'')+'>'+ico(i)+esc(n)+'</button>').join('')+'</nav>';
+// Keep the navigation mounted across tab changes so its shape and icons can animate.
+const navCenters=[65,155,245,335];
+const navIndex=()=>Math.max(0,navs.findIndex(([s])=>s===currentNav()));
+function navPath(x,lift=20,span=46){
+  const top=24,peak=top-lift,left=Math.max(30,x-span),right=Math.min(370,x+span);
+  const a=x-left,b=right-x;
+  return `M30 ${top} H${left} C${left+a*.46} ${top} ${x-a*.48} ${peak} ${x} ${peak} C${x+b*.48} ${peak} ${right-b*.46} ${top} ${right} ${top} H370 Q399 ${top} 399 53 V63 Q399 92 370 92 H30 Q1 92 1 63 V53 Q1 ${top} 30 ${top} Z`;
+}
+const nav=()=>'<nav class="bottom-nav" aria-label="メインナビゲーション" data-nav-x="'+navCenters[navIndex()]+'" data-nav-target="'+navCenters[navIndex()]+'"><svg class="nav-surface" viewBox="0 0 400 94" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="nav-shape" d="'+navPath(navCenters[navIndex()])+'"/></svg>'+navs.map(([s,i,n])=>'<button type="button" class="nav-item '+(currentNav()===s?'active':'')+'" data-action="nav:'+s+'" '+(currentNav()===s?'aria-current="page"':'')+'><span class="nav-icon">'+ico(i)+'</span><span class="nav-label">'+esc(n)+'</span></button>').join('')+'</nav>';
+const navFrames=new WeakMap();
+function cancelNavMotion(el){
+  const frame=navFrames.get(el);if(frame!==undefined)cancelAnimationFrame(frame);navFrames.delete(el);
+}
+function syncNav(el){
+  const selected=currentNav(),target=navCenters[navIndex()];
+  for(const item of el.querySelectorAll('.nav-item')){
+    const isActive=item.dataset.action==='nav:'+selected;
+    item.classList.toggle('active',isActive);
+    if(isActive)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');
+  }
+  if(Number(el.dataset.navTarget)===target)return;
+  el.dataset.navTarget=String(target);
+  cancelNavMotion(el);
+  const path=el.querySelector('.nav-shape'),from=Number(el.dataset.navX)||target;
+  const set=(x,lift=20,span=46)=>{el.dataset.navX=String(x);path.setAttribute('d',navPath(x,lift,span))};
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||!path){if(path)set(target);return}
+  const began=performance.now(),duration=440;
+  const animate=now=>{
+    if(!el.isConnected){navFrames.delete(el);return}
+    const t=Math.min(1,Math.max(0,(now-began)/duration)),ease=t*t*(3-2*t),soft=Math.sin(Math.PI*t);
+    set(from+(target-from)*ease,20-3*soft,46+7*soft);
+    if(t<1)navFrames.set(el,requestAnimationFrame(animate));else navFrames.delete(el);
+  };
+  navFrames.set(el,requestAnimationFrame(animate));
+}
+function renderView(out){
+  const previous=app.querySelector(':scope > .bottom-nav');
+  if(!previous||!currentNav()){if(previous)cancelNavMotion(previous);app.innerHTML=out;return}
+  const template=document.createElement('template');template.innerHTML=out;
+  const nextNav=template.content.querySelector('.bottom-nav');
+  if(!nextNav){cancelNavMotion(previous);app.innerHTML=out;return}
+  nextNav.remove();
+  for(const node of Array.from(app.childNodes))if(node!==previous)node.remove();
+  app.insertBefore(template.content,previous);
+  syncNav(previous);
+}
 const seg=(items,value,action,cls='seg')=>'<div class="'+cls+'">'+items.map(([v,l])=>'<button type="button" class="'+(v===value?'active':'')+'" data-action="'+action+':'+v+'" aria-pressed="'+(v===value)+'">'+l+'</button>').join('')+'</div>';
 const statGrid=(s,compact=false)=>'<div class="stat-grid '+(compact?'compact':'')+'"><div class="stat"><div class="stat-label">トレーニング日数</div><div class="stat-num">'+s.days+'<em>日</em></div></div><div class="stat"><div class="stat-label">合計時間</div><div class="stat-num">'+showMin(s.seconds)+'<em>分</em></div></div></div>';
 const rangeTabs=(val,action)=>seg([['week','今週'],['month','今月']],val,action,'period');
@@ -65,7 +110,7 @@ return header('パスワード再設定')+'<main class="auth">'+brand()+'<p clas
 function settings(){return header('設定')+'<main class="stack"><section class="section"><h2 style="font-size:14px;margin:0">アカウント</h2><div class="list-card"><button class="list-row" data-action="go:change-email">'+ico('mail')+'<div class="grow">メールアドレス<div class="small">'+esc(user?.email||'未接続（デモ）')+'</div></div>'+ico('next','trailing')+'</button><button class="list-row" data-action="go:change-password">'+ico('lock')+'<span class="grow">パスワード変更</span>'+ico('next','trailing')+'</button></div></section><section class="section"><h2 style="font-size:14px;margin:0">アプリ</h2><div class="list-card"><button class="list-row" data-action="go:privacy">'+ico('shield')+'<span class="grow">プライバシー</span>'+ico('next','trailing')+'</button></div></section><section class="section"><h2 style="font-size:14px;margin:0">その他</h2><div class="list-card"><button class="list-row" data-action="logout">'+ico('logout')+'<span class="grow">ログアウト</span></button><button class="list-row" data-action="delete-account">'+ico('trash')+'<span class="grow">アカウントを削除</span></button></div></section>'+(demo?'<div class="demo-note">現在は端末内のデモデータで動作中です。実際に友達と共有するにはSupabaseとの接続が必要です。</div>':'')+'</main>'}
 function changes(kind){const email=kind==='change-email';return header(email?'メールアドレス変更':'パスワード変更')+'<main><form class="form" id="change-form"><div class="field"><label>'+ (email?'新しいメールアドレス':'新しいパスワード')+'</label>'+(email?'<input type="email" name="email" required placeholder="you@example.com">':pwd())+'</div><button class="btn primary wide" type="submit">変更</button></form></main>'}
 function privacyScreen(){return header('プライバシー')+'<main class="privacy"><h2>記録の公開範囲</h2><p>トレーニングの詳細（日付、種目、部位、メモ、個別の時間）は本人だけが閲覧できます。承認済みの友達には今週と今月の合計時間・日数だけが共有されます。ユーザーIDを知っている利用者は、友達申請のためにユーザー名とIDを検索できます。</p><h2>デモモード</h2><p>デモ記録はこのブラウザのローカルストレージに保存されます。別の端末とは同期されません。</p><h2>データ管理</h2><p>自分の記録を編集・削除できます。友達関係を解除すると、新たに相手の集計情報へアクセスできなくなります。</p></main>'}
-function render(){if(!app)return;app.className='app '+(currentNav()?'has-nav':'');let out;switch(screen){case'home':out=home();break;case'measure':case'timer':out=timer();break;case'confirm':out=draft?confirmScreen():home();break;case'history':out=profileScreen(true);break;case'detail':out=detail();break;case'friends':out=friendsScreen();break;case'search':out=searchScreen();break;case'requests':out=requestsScreen();break;case'profile':out=profileScreen(true);break;case'friend-profile':out=profileScreen(false);break;case'edit-profile':out=editProfile();break;case'settings':out=settings();break;case'privacy':out=privacyScreen();break;case'change-email':case'change-password':out=changes(screen);break;case'login':case'signup':case'reset':case'new-password':case'onboarding':out=authScreen(screen);break;default:out='<main class="loading">読み込み中…</main>'}app.innerHTML=out}
+function render(){if(!app)return;app.className='app '+(currentNav()?'has-nav':'');let out;switch(screen){case'home':out=home();break;case'measure':case'timer':out=timer();break;case'confirm':out=draft?confirmScreen():home();break;case'history':out=profileScreen(true);break;case'detail':out=detail();break;case'friends':out=friendsScreen();break;case'search':out=searchScreen();break;case'requests':out=requestsScreen();break;case'profile':out=profileScreen(true);break;case'friend-profile':out=profileScreen(false);break;case'edit-profile':out=editProfile();break;case'settings':out=settings();break;case'privacy':out=privacyScreen();break;case'change-email':case'change-password':out=changes(screen);break;case'login':case'signup':case'reset':case'new-password':case'onboarding':out=authScreen(screen);break;default:out='<main class="loading">読み込み中…</main>'}renderView(out)}
 function go(s,t=null,replace=false){if(!replace)history.push({screen,target});screen=s;target=t;render();window.scrollTo({top:0,behavior:'instant'})}
 function back(){if(screen==='confirm'&&draft&&!editing){showDialog('記録を破棄しますか？','この計測結果は保存されません。',()=>{draft=null;save('pending',null);screen='measure';history=[];render()});return}if(screen==='confirm'&&editing){draft=null;editing=null}const h=history.pop();screen=h?.screen||'home';target=h?.target||null;render();window.scrollTo({top:0,behavior:'instant'})}
 function toast(t){const el=$('#toast');el.className='toast';el.textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.textContent='',3400)}
