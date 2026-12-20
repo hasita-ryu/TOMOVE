@@ -55,3 +55,23 @@ main{padding:18px 18px 24px;flex:1}.has-nav main{padding-bottom:calc(130px + env
 .record-date-value{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:750;line-height:1.4}
 .record-date-value .ico{color:var(--muted)}
 .privacy-note{display:flex;gap:7px;align-items:center;color:var(--muted);font-size:13px;line-height:1.55}
+
+/* Shared motion language: short, responsive feedback; no idle decorative movement. */
+.motion-toggle{position:relative;isolation:isolate;overflow:hidden}
+.motion-pill{display:none;position:absolute;background:var(--orange);border-radius:4px;z-index:0;pointer-events:none;transform-origin:left center}
+.motion-ready .motion-pill{display:block}
+.motion-ready>button{position:relative;z-index:1}
+.motion-ready>button.active{background:transparent;color:#fff}
+.seg.motion-ready button+button{border-left-color:transparent}
+.bar{transform-origin:center bottom}
+.btn,.icon-btn,.list-row,.leader,.day,.chip-grid button,.motion-toggle button,.top-actions button,.back,.copy-btn,.like-btn,.calendar-head button,.auth-link{transition:transform .21s cubic-bezier(.18,1.25,.36,1),background .16s ease,color .16s ease,box-shadow .18s ease,opacity .16s}
+.btn:active:not(:disabled),.icon-btn:active:not(:disabled),.copy-btn:active:not(:disabled),.top-actions button:active:not(:disabled),.back:active:not(:disabled){transform:scale(.955)}
+.list-row:active:not(:disabled),.leader:active:not(:disabled){transform:scale(.985);box-shadow:inset 0 0 0 1px #ffffff19}
+.day:active:not(:disabled),.chip-grid button:active:not(:disabled),.motion-toggle button:active:not(:disabled){transform:scale(.94)}
+input,textarea{transition:border-color .16s ease,box-shadow .16s ease}
+input:focus,textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px #ff542e18}
+.dialog-layer:not([hidden]){animation:tm-overlay-in 160ms ease-out both}
+.dialog-layer:not([hidden]) .dialog{animation:tm-dialog-in 270ms cubic-bezier(.18,1.25,.36,1) both}
+@keyframes tm-overlay-in{from{opacity:0}to{opacity:1}}
+@keyframes tm-dialog-in{from{opacity:.35;transform:translateY(12px) scale(.955)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.dialog-layer:not([hidden]),.dialog-layer:not([hidden]) .dialog{animation:none}}
