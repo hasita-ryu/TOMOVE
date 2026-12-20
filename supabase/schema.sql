@@ -63,7 +63,7 @@ create policy "own or related profiles" on public.profiles for select to authent
 create policy "insert own profile" on public.profiles for insert to authenticated with check (id=(select auth.uid()));
 create policy "update own profile" on public.profiles for update to authenticated using (id=(select auth.uid())) with check (id=(select auth.uid()));
 create policy "friendship participants only" on public.friendships for select to authenticated using ((select auth.uid()) in (requester,addressee));
-create policy "owner and accepted friends read workouts" on public.workouts for select to authenticated using (owner_id=(select auth.uid()) or tomove_private.is_friend(owner_id));
+create policy "owner reads workout details" on public.workouts for select to authenticated using (owner_id=(select auth.uid()));
 create policy "owner inserts workout" on public.workouts for insert to authenticated with check (owner_id=(select auth.uid()));
 create policy "owner updates workout" on public.workouts for update to authenticated using (owner_id=(select auth.uid())) with check (owner_id=(select auth.uid()));
 create policy "owner deletes workout" on public.workouts for delete to authenticated using (owner_id=(select auth.uid()));
@@ -119,4 +119,32 @@ create function public.delete_my_account()
 $$;
 revoke all on function public.find_user_by_id(text),public.send_friend_request(uuid),public.accept_friend_request(uuid),public.remove_friendship(uuid),public.delete_my_account() from public,anon;
 grant execute on function public.find_user_by_id(text),public.send_friend_request(uuid),public.accept_friend_request(uuid),public.remove_friendship(uuid),public.delete_my_account() to authenticated;
+-- Friends receive aggregate totals for the current calendar week/month (Japan time).
+-- No date-by-date or individual workout data is returned, and no arbitrary date range is accepted.
+create or replace function public.get_friend_training_totals()
+ returns table(user_id uuid,week_seconds bigint,week_days bigint,month_seconds bigint,month_days bigint)
+ language sql stable security definer set search_path = '' as $
+ with day_bound as (
+  select (now() at time zone 'Asia/Tokyo')::date as current_day
+ ), bounds as (
+  select current_day, date_trunc('week',current_day::timestamp)::date as week_start,
+    date_trunc('month',current_day::timestamp)::date as month_start from day_bound
+ ), friends as (
+  select case when f.requester=(select auth.uid()) then f.addressee else f.requester end as friend_id
+  from public.friendships f
+  where (select auth.uid()) is not null and f.status='accepted'
+    and (select auth.uid()) in (f.requester,f.addressee)
+ )
+ select f.friend_id,
+  coalesce(sum(w.duration_seconds) filter(where w.workout_date>=b.week_start),0)::bigint,
+  count(distinct w.workout_date) filter(where w.workout_date>=b.week_start)::bigint,
+  coalesce(sum(w.duration_seconds) filter(where w.workout_date>=b.month_start),0)::bigint,
+  count(distinct w.workout_date) filter(where w.workout_date>=b.month_start)::bigint
+ from friends f cross join bounds b
+ left join public.workouts w on w.owner_id=f.friend_id
+   and w.workout_date between least(b.week_start,b.month_start) and b.current_day
+ group by f.friend_id;
+ $;
+revoke all on function public.get_friend_training_totals() from public,anon;
+grant execute on function public.get_friend_training_totals() to authenticated;
 commit;
