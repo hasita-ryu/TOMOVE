@@ -16,7 +16,7 @@
 このプロジェクトはまだ実際のSupabaseインスタンスに接続・テストされていません。以下は接続用に同梱した実装です。
 
 1. Supabaseの新規Freeプロジェクトを作成。
-2. SQL Editorに `supabase/schema.sql` の全内容を貼り付け、新規DBで1回実行する。RLSを全テーブルに設定し、トレーニングの詳細記録は本人のみ閲覧でき、承認済みの友達は今週・今月の合計時間と日数のみ閲覧できる設計。集計の区切りは日本時間。以前のschema.sqlを実行済みの場合は、再実行せずsupabase/privacy_migration.sqlを1回実行してください。
+2. SQL Editorに `supabase/schema.sql` の全内容を貼り付け、新規DBで1回実行する。RLSを全テーブルに設定し、トレーニングの詳細記録は本人のみ閲覧でき、承認済みの友達は今日の合計時間と今週・今月の合計時間・日数のみ閲覧できる設計。集計の区切りは日本時間。以前のschema.sqlを実行済みの場合は、再実行せずsupabase/privacy_migration.sqlを1回実行してください。既存DBの場合はプライバシー対応後に `supabase/today_totals_migration.sql` も実行してください（新規DBでは不要）。未適用のDBでは今日の時間が「未取得」と表示されます。
 3. Authentication → URL ConfigurationのSite URLと許可リダイレクトURLに実際のGitHub Pages URLを登録する。
 4. `config.js` の supabaseUrl と supabaseAnonKey にProject URLと公開用 publishable/anon keyを設定し、公開ファイルを更新する。**service_role、secret key、メールパスワードは決して埋め込まないこと。**
 5. メールとパスワードによる登録・ログインを有効化。実運用での確認メール送信やレート制限についてはSupabaseのSMTP設定も必要に応じて確認する。
