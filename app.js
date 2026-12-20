@@ -49,7 +49,7 @@ function navWidth(){
 function navPath(x,width=navWidth()){
   // Match the upper circular outline to the round selected icon in physical CSS pixels.
   const top=38,unit=400/width,edge=Math.min(x-3,397-x);
-  const r=Math.max(1,Math.min(width<=326?29:31,edge/unit-8)),rx=r*unit;
+  const r=Math.max(1,Math.min(width<=326?33:35,edge/unit-8)),rx=r*unit;
   const angle=Math.PI/10,sin=Math.sin(angle),cos=Math.cos(angle);
   const half=Math.min(edge,(r+10)*unit),left=x-half,right=x+half;
   const jl=x-rx*cos,jr=x+rx*cos,jy=top-r*sin,tangent=5;
