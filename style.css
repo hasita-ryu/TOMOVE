@@ -16,9 +16,9 @@ main{padding:18px 18px 24px;flex:1}.has-nav main{padding-bottom:calc(130px + env
 .nav-icon .ico{width:22px;height:22px;stroke-width:1.9}
 .nav-label{white-space:nowrap;display:block}
 .nav-item.active{color:var(--orange)}
-.nav-item.active .nav-icon{transform:translateY(-24px) scale(1.16);background:var(--orange);box-shadow:0 4px 14px #ff542e26;color:#292929}
+.nav-item.active .nav-icon{transform:translateY(-18px) scale(1.16);background:var(--orange);box-shadow:0 4px 14px #ff542e26;color:#292929}
 .nav-item:not(.active):active .nav-icon{transform:scale(.91)}
-.nav-item.active:active .nav-icon{transform:translateY(-24px) scale(1.07)}
+.nav-item.active:active .nav-icon{transform:translateY(-18px) scale(1.07)}
 .nav-item:focus-visible{outline:none}
 .nav-item:focus-visible .nav-icon{outline:2px solid #fff;outline-offset:3px}
 @media(max-width:350px){.nav-label{font-size:10px}.nav-icon{width:37px;height:37px}}
