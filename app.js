@@ -39,73 +39,37 @@ const navs=[['home','home','ホーム'],['measure','clock','計測'],['friends',
 const currentNav=()=>screen==='home'?'home':(screen==='measure'||screen==='timer')?'measure':screen==='friends'?'friends':(screen==='profile'||screen==='history')?'profile':'';
 const header=(title,back=true,act='')=>'<header class="topbar">'+(back?'<button class="back" data-action="back" aria-label="戻る">'+ico('back')+'</button>':'')+(title?'<div class="page-title">'+esc(title)+'</div>':'<div class="brand">'+ico('logo')+'<span class="brand-word">TOMOVE</span></div>')+'<div class="top-actions">'+act+'</div></header>';
 const brand=()=>'<div class="auth-logo">'+ico('logo')+'<span class="brand-word">TOMOVE</span></div>';
-// Keep the navigation mounted across tab changes so its shape and icons can animate.
-const navCenters=[65,155,245,335];
-const navIndex=()=>Math.max(0,navs.findIndex(([s])=>s===currentNav()));
-function navWidth(){
-  const viewport=document.documentElement?.clientWidth||window.innerWidth||424;
-  return Math.min(Math.max(1,viewport-24),456);
-}
-function navPath(x,width=navWidth()){
-  // Match the upper circular outline to the round selected icon in physical CSS pixels.
-  const top=38,unit=400/width,edge=Math.min(x-3,397-x);
-  const r=Math.max(1,Math.min(width<=326?33:35,edge/unit-8)),rx=r*unit;
-  const angle=Math.PI/10,sin=Math.sin(angle),cos=Math.cos(angle);
-  const half=Math.min(edge,(r+10)*unit),left=x-half,right=x+half;
-  const jl=x-rx*cos,jr=x+rx*cos,jy=top-r*sin,tangent=5;
-  const capLeft=Math.min(30,left),capRight=Math.max(370,right);
-  return `M${capLeft} ${top} H${left} C${left+(jl-left)*.52} ${top} ${jl-tangent*unit*sin} ${jy+tangent*cos} ${jl} ${jy} A${rx} ${r} 0 0 1 ${jr} ${jy} C${jr+tangent*unit*sin} ${jy+tangent*cos} ${right-(right-jr)*.52} ${top} ${right} ${top} H${capRight} Q399 ${top} 399 67 V77 Q399 106 370 106 H30 Q1 106 1 77 V67 Q1 ${top} ${capLeft} ${top} Z`;
-}
-const nav=()=>'<nav class="bottom-nav" aria-label="メインナビゲーション" data-nav-x="'+navCenters[navIndex()]+'" data-nav-target="'+navCenters[navIndex()]+'"><svg class="nav-surface" viewBox="0 0 400 108" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="nav-shape" d="'+navPath(navCenters[navIndex()])+'"/></svg>'+navs.map(([s,i,n])=>'<button type="button" class="nav-item '+(currentNav()===s?'active':'')+'" data-action="nav:'+s+'" '+(currentNav()===s?'aria-current="page"':'')+'><span class="nav-icon">'+ico(i)+'</span><span class="nav-label">'+esc(n)+'</span></button>').join('')+'</nav>';
-const navFrames=new WeakMap();
-function cancelNavMotion(el){
-  const frame=navFrames.get(el);if(frame!==undefined)cancelAnimationFrame(frame);navFrames.delete(el);
-}
-function syncNav(el){
-  const selected=currentNav(),target=navCenters[navIndex()];
-  for(const item of el.querySelectorAll('.nav-item')){
-    const isActive=item.dataset.action==='nav:'+selected;
-    item.classList.toggle('active',isActive);
-    if(isActive)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current');
-  }
-  if(Number(el.dataset.navTarget)===target)return;
-  el.dataset.navTarget=String(target);
-  cancelNavMotion(el);
-  const path=el.querySelector('.nav-shape'),from=Number(el.dataset.navX)||target;
-  const set=x=>{el.dataset.navX=String(x);path.setAttribute('d',navPath(x))};
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||!path){if(path)set(target);return}
-  const began=performance.now(),duration=330;
-  const direction=Math.sign(target-from),travel=Math.abs(target-from),overshoot=Math.min(7,travel*.10)*direction;
-  const smooth=u=>u*u*(3-2*u);
-  const animate=now=>{
-    if(!el.isConnected){navFrames.delete(el);return}
-    const t=Math.min(1,Math.max(0,(now-began)/duration));
-    let x;
-    if(t<.53){
-      const u=t/.53,e=1-Math.pow(1-u,3);
-      x=from+(target+overshoot-from)*e;
-    }else if(t<.80){
-      const u=(t-.53)/.27,e=smooth(u);
-      x=target+overshoot*(1-1.30*e);
-    }else{
-      const u=(t-.80)/.20,e=smooth(u);
-      x=target-overshoot*.30*(1-e);
-    }
-    set(t===1?target:x);
-    if(t<1)navFrames.set(el,requestAnimationFrame(animate));else navFrames.delete(el);
+// The capsule is stationary; only the selected icon fills and pops in place.
+const navFilledIcon=name=>{
+  const shapes={
+    home:'<path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" fill="none" stroke="#292929" stroke-width="1.9"/>',
+    users:'<path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2Z"/><circle cx="9" cy="7" r="4"/><path d="M16.5 3.2a4 4 0 0 1 0 7.6 6 6 0 0 0 0-7.6ZM18.6 14.8A4.4 4.4 0 0 1 22 19v2h-3.5v-2a6 6 0 0 0-1.3-3.8Z"/>',
+    user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v2Z"/>'
   };
-  navFrames.set(el,requestAnimationFrame(animate));
+  return '<svg class="ico nav-fill" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+shapes[name]+'</svg>';
+};
+const nav=()=>'<nav class="bottom-nav" aria-label="メインナビゲーション">'+navs.map(([s,i,n])=>'<button type="button" class="nav-item '+(currentNav()===s?'active':'')+'" data-action="nav:'+s+'" '+(currentNav()===s?'aria-current="page"':'')+'><span class="nav-icon">'+ico(i,'nav-outline')+navFilledIcon(i)+'</span><span class="nav-label">'+esc(n)+'</span><span class="nav-marker" aria-hidden="true"></span></button>').join('')+'</nav>';
+function syncNav(el){
+  const selected=currentNav();
+  for(const item of el.querySelectorAll('.nav-item')){
+    const isActive=item.dataset.action==='nav:'+selected,wasActive=item.classList.contains('active');
+    item.classList.toggle('active',isActive);
+    if(isActive){
+      item.setAttribute('aria-current','page');
+      if(!wasActive)item.classList.add('nav-activated');
+    }else{
+      item.removeAttribute('aria-current');
+      item.classList.remove('nav-activated');
+    }
+  }
 }
-window.addEventListener('resize',()=>{
-  const el=app.querySelector(':scope > .bottom-nav'),path=el?.querySelector('.nav-shape');
-  if(path)path.setAttribute('d',navPath(Number(el.dataset.navX)||navCenters[navIndex()]));
-});
 function renderView(out){
   const previous=app.querySelector(':scope > .bottom-nav');
-  if(!previous||!currentNav()){if(previous)cancelNavMotion(previous);app.innerHTML=out;return}
+  if(!previous||!currentNav()){app.innerHTML=out;return}
   const template=document.createElement('template');template.innerHTML=out;
   const nextNav=template.content.querySelector('.bottom-nav');
-  if(!nextNav){cancelNavMotion(previous);app.innerHTML=out;return}
+  if(!nextNav){app.innerHTML=out;return}
   nextNav.remove();
   for(const node of Array.from(app.childNodes))if(node!==previous)node.remove();
   app.insertBefore(template.content,previous);
@@ -201,11 +165,7 @@ function playViewMotion(prev){
   lastMotionView=next;
   playToggles(prev);
   if(!motionEnabled())return;
-  if(!sameView){
-    const wasProfile=['profile','history'].includes(prev.view?.screen),isProfile=['profile','history'].includes(next.screen);
-    const children=Array.from(app.querySelector?.('main')?.children||[]).filter(el=>!el.matches('.hold-button,.motion-toggle')&&!(wasProfile&&isProfile&&el.matches('.profile-head')));
-    children.slice(0,7).forEach((el,i)=>playEffect(el,[{opacity:.55,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],{duration:245,delay:Math.min(72,i*24)}));
-  }
+  // Page changes are immediate. Keep feedback local to the charts and interactions.
   playCharts(prev,sameView);
   if(!sameView)return;
   motionList(app,'.stat-num,#duration-view,.detail-time').forEach((el,i)=>{
