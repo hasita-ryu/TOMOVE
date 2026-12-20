@@ -13,14 +13,20 @@ main{padding:18px 18px 24px;flex:1}.has-nav main{padding-bottom:calc(98px + env(
 /* Avoid stretching compact cards to viewport height. */
 .stack,.section{align-content:start}
 
-/* TOMOVE: deliberate long-press control and non-editable date display */
-.hold-button{position:relative;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* TOMOVE: radial long-press control. The button face stays a constant dark color. */
+.hold-button{position:relative;isolation:isolate;overflow:visible;background:transparent;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .15s ease-out}
 .hold-button:active{transform:none}
-.hold-button::before{content:"";position:absolute;inset:0;background:#C4371B;transform:scaleX(0);transform-origin:left;z-index:0;pointer-events:none}
-.hold-button.holding::before{animation:hold-progress 900ms linear forwards}
-.hold-button .hold-content{z-index:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
-.hold-button .hold-hint{font-size:12px;font-weight:650;color:#fff}
-@keyframes hold-progress{to{transform:scaleX(1)}}
+.hold-button.holding{transform:scale(.97)}
+.hold-button::before{content:"";position:absolute;inset:15px;background:#292929;border-radius:50%;z-index:0;pointer-events:none}
+.hold-ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transform:rotate(-90deg);z-index:0;overflow:visible}
+.hold-ring circle{fill:none;stroke-width:6}
+.hold-track{stroke:#575757}
+.hold-progress{stroke:var(--orange);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;opacity:0;transition:stroke-dashoffset .18s ease-out,opacity .18s ease-out}
+.hold-button.holding .hold-progress{stroke-dashoffset:0;opacity:1;transition:stroke-dashoffset var(--hold-duration,900ms) linear,opacity .07s linear}
+.hold-button .hold-content{z-index:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;pointer-events:none}
+.hold-button .hold-content .ico{color:var(--orange);width:30px;height:30px}
+.hold-button .hold-hint{font-size:12px;font-weight:600;color:var(--muted)}
+@media(prefers-reduced-motion:reduce){.hold-button.holding{transform:none}.hold-button.holding .hold-progress{transition:stroke-dashoffset var(--hold-duration,900ms) linear!important}}
 .record-date-display{display:grid;gap:5px;border-bottom:1px solid #ffffff25;padding:0 0 15px}
 .record-date-value{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:750;line-height:1.4}
 .record-date-value .ico{color:var(--muted)}
