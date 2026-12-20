@@ -12,3 +12,16 @@ main{padding:18px 18px 24px;flex:1}.has-nav main{padding-bottom:calc(98px + env(
 @media(min-width:520px){.app{min-height:100dvh;border-left:1px solid #525252;border-right:1px solid #525252}.topbar{padding-left:20px;padding-right:20px}main{padding-left:20px;padding-right:20px}}@media(max-width:350px){main{padding-left:12px;padding-right:12px}.stat-num{font-size:29px}.topbar{padding:0 12px}.leader{padding:8px}.record-parts{max-width:80px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Avoid stretching compact cards to viewport height. */
 .stack,.section{align-content:start}
+
+/* TOMOVE: deliberate long-press control and non-editable date display */
+.hold-button{position:relative;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hold-button:active{transform:none}
+.hold-button::before{content:"";position:absolute;inset:0;background:#ffffff38;transform:scaleX(0);transform-origin:left;z-index:0;pointer-events:none}
+.hold-button.holding::before{animation:hold-progress 900ms linear forwards}
+.hold-button .hold-content{z-index:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.hold-button .hold-hint{font-size:12px;font-weight:650;color:#fff}
+@keyframes hold-progress{to{transform:scaleX(1)}}
+.record-date-display{display:grid;gap:5px;border-bottom:1px solid #ffffff25;padding:0 0 15px}
+.record-date-value{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:750;line-height:1.4}
+.record-date-value .ico{color:var(--muted)}
+.privacy-note{display:flex;gap:7px;align-items:center;color:var(--muted);font-size:13px;line-height:1.55}
