@@ -42,12 +42,13 @@ const brand=()=>'<div class="auth-logo">'+ico('logo')+'<span class="brand-word">
 // Keep the navigation mounted across tab changes so its shape and icons can animate.
 const navCenters=[65,155,245,335];
 const navIndex=()=>Math.max(0,navs.findIndex(([s])=>s===currentNav()));
-function navPath(x,lift=20,span=46){
-  const top=24,peak=top-lift,left=Math.max(30,x-span),right=Math.min(370,x+span);
-  const a=x-left,b=right-x;
-  return `M30 ${top} H${left} C${left+a*.46} ${top} ${x-a*.48} ${peak} ${x} ${peak} C${x+b*.48} ${peak} ${right-b*.46} ${top} ${right} ${top} H370 Q399 ${top} 399 53 V63 Q399 92 370 92 H30 Q1 92 1 63 V53 Q1 ${top} 30 ${top} Z`;
+function navPath(x,lift=34,span=52){
+  // A symmetric crest stays centered on its icon, even at the end caps.
+  const top=38,peak=top-lift,half=Math.min(span,x-4,396-x);
+  const left=x-half,right=x+half,capLeft=Math.min(30,left),capRight=Math.max(370,right);
+  return `M${capLeft} ${top} H${left} C${left+half*.46} ${top} ${x-half*.48} ${peak} ${x} ${peak} C${x+half*.48} ${peak} ${right-half*.46} ${top} ${right} ${top} H${capRight} Q399 ${top} 399 67 V77 Q399 106 370 106 H30 Q1 106 1 77 V67 Q1 ${top} ${capLeft} ${top} Z`;
 }
-const nav=()=>'<nav class="bottom-nav" aria-label="メインナビゲーション" data-nav-x="'+navCenters[navIndex()]+'" data-nav-target="'+navCenters[navIndex()]+'"><svg class="nav-surface" viewBox="0 0 400 94" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="nav-shape" d="'+navPath(navCenters[navIndex()])+'"/></svg>'+navs.map(([s,i,n])=>'<button type="button" class="nav-item '+(currentNav()===s?'active':'')+'" data-action="nav:'+s+'" '+(currentNav()===s?'aria-current="page"':'')+'><span class="nav-icon">'+ico(i)+'</span><span class="nav-label">'+esc(n)+'</span></button>').join('')+'</nav>';
+const nav=()=>'<nav class="bottom-nav" aria-label="メインナビゲーション" data-nav-x="'+navCenters[navIndex()]+'" data-nav-target="'+navCenters[navIndex()]+'"><svg class="nav-surface" viewBox="0 0 400 108" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="nav-shape" d="'+navPath(navCenters[navIndex()])+'"/></svg>'+navs.map(([s,i,n])=>'<button type="button" class="nav-item '+(currentNav()===s?'active':'')+'" data-action="nav:'+s+'" '+(currentNav()===s?'aria-current="page"':'')+'><span class="nav-icon">'+ico(i)+'</span><span class="nav-label">'+esc(n)+'</span></button>').join('')+'</nav>';
 const navFrames=new WeakMap();
 function cancelNavMotion(el){
   const frame=navFrames.get(el);if(frame!==undefined)cancelAnimationFrame(frame);navFrames.delete(el);
@@ -63,13 +64,26 @@ function syncNav(el){
   el.dataset.navTarget=String(target);
   cancelNavMotion(el);
   const path=el.querySelector('.nav-shape'),from=Number(el.dataset.navX)||target;
-  const set=(x,lift=20,span=46)=>{el.dataset.navX=String(x);path.setAttribute('d',navPath(x,lift,span))};
+  const set=(x,lift=34,span=52)=>{el.dataset.navX=String(x);path.setAttribute('d',navPath(x,lift,span))};
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches||!path){if(path)set(target);return}
-  const began=performance.now(),duration=440;
+  const began=performance.now(),duration=330;
+  const direction=Math.sign(target-from),travel=Math.abs(target-from),overshoot=Math.min(7,travel*.10)*direction;
+  const smooth=u=>u*u*(3-2*u);
   const animate=now=>{
     if(!el.isConnected){navFrames.delete(el);return}
-    const t=Math.min(1,Math.max(0,(now-began)/duration)),ease=t*t*(3-2*t),soft=Math.sin(Math.PI*t);
-    set(from+(target-from)*ease,20-3*soft,46+7*soft);
+    const t=Math.min(1,Math.max(0,(now-began)/duration));
+    let x,lift,span;
+    if(t<.53){
+      const u=t/.53,e=1-Math.pow(1-u,3),soft=Math.sin(Math.PI*u);
+      x=from+(target+overshoot-from)*e;lift=34-3*soft;span=52+4*soft;
+    }else if(t<.80){
+      const u=(t-.53)/.27,e=smooth(u);
+      x=target+overshoot*(1-1.30*e);lift=34+3*Math.sin(Math.PI*u);span=52;
+    }else{
+      const u=(t-.80)/.20,e=smooth(u);
+      x=target-overshoot*.30*(1-e);lift=34;span=52;
+    }
+    set(t===1?target:x,lift,span);
     if(t<1)navFrames.set(el,requestAnimationFrame(animate));else navFrames.delete(el);
   };
   navFrames.set(el,requestAnimationFrame(animate));
@@ -119,7 +133,17 @@ function updateDraft(){if(screen==='confirm'&&draft){const ex=$('#exercises'),m=
 const err=e=>toast(e?.message||String(e));const assertResult=r=>{if(r.error)throw r.error;return r.data};
 async function allRows(table,order){let out=[];for(let i=0;;i+=1000){let q=client.from(table).select('*');for(const key of order)q=q.order(key);const page=assertResult(await q.range(i,i+999))||[];out.push(...page);if(page.length<1000)break}return out}async function syncRemote(){if(!client||!user)return;const [p,fs,ws,ls,stats]=await Promise.all([allRows('profiles',['id']),allRows('friendships',['id']),allRows('workouts',['id']),allRows('likes',['workout_id','user_id']),client.rpc('get_friend_training_totals')]);profiles=p;requests=fs;workouts=ws.filter(w=>w.owner_id===user.id);likes=ls;friendStats=assertResult(stats)||[];me=profiles.find(p=>p.id===user.id)||null}
 async function mutation(fn){if(busy)return;busy=true;try{await fn();persist();render()}catch(e){err(e)}finally{busy=false}}
-function start(){if(!active){active={started:Date.now(),workout_date:today(),owner_id:me.id};save('active',active)}go('timer')}
+function start(button){
+  if(active)return;
+  // Persist the start at the exact moment the hold succeeds, independent of the visual feedback.
+  active={started:Date.now(),workout_date:today(),owner_id:me.id};save('active',active);
+  if(!button||!button.isConnected){go('timer');return}
+  button.classList.add('hold-complete');button.disabled=true;
+  button.setAttribute('aria-label','計測を開始しました');
+  const content=button.querySelector('.hold-content');
+  if(content)content.innerHTML=ico('check')+'<strong>開始</strong>';
+  setTimeout(()=>{if(button.isConnected&&['measure','timer'].includes(screen))go('timer')},340);
+}
 function finish(endedAt=Date.now()){if(!active)return;const seconds=Math.max(0,Math.floor((endedAt-active.started)/1000));draft={id:id(),owner_id:me.id,workout_date:active.workout_date,duration_seconds:seconds,measured_seconds:seconds,parts:[],exercises:'',memo:'',created_at:new Date().toISOString()};active=null;save('active',null);save('pending',draft);history=[];go('confirm')}
 async function searchUser(q){searchValue=q.trim().replace(/^@/,'').toLowerCase();if(!searchValue)return;try{searchResult=demo?(profiles.find(p=>p.username===searchValue)||{}):((assertResult(await client.rpc('find_user_by_id',{query_id:searchValue}))||[])[0]||{});render()}catch(e){err(e)}}
 async function changeRequest(action,x){return mutation(async()=>{const r=requests.find(f=>f.id===x);if(action==='request'){if(!searchResult?.id||searchResult.id!==x)return;if(demo)requests.push({id:id(),requester:me.id,addressee:x,status:'pending'});else{assertResult(await client.rpc('send_friend_request',{other_id:x}));await syncRemote()}toast('友達申請を送信しました')}else if(action==='accept'){if(!r)return;if(demo)r.status='accepted';else{assertResult(await client.rpc('accept_friend_request',{request_id:x}));await syncRemote()}toast('友達を追加しました')}else if(action==='remove-request'){if(demo)requests=requests.filter(r=>r.id!==x);else{assertResult(await client.rpc('remove_friendship',{request_id:x}));await syncRemote()}toast('申請を取り消しました')}else if(action==='unfriend'){const rel=requests.find(r=>r.status==='accepted'&&[r.requester,r.addressee].includes(x));if(!rel)return;if(demo)requests=requests.filter(r=>r.id!==rel.id);else{assertResult(await client.rpc('remove_friendship',{request_id:rel.id}));await syncRemote()}go('friends',null,true)}})}
@@ -129,9 +153,9 @@ async function logout(){if(demo){screen='login';history=[];render();return}try{a
 // A deliberate 900 ms hold prevents unintended starts and finishes.
 const HOLD_MS=900;let holdState=null;
 function cancelHold(){if(!holdState)return;clearTimeout(holdState.timeout);holdState.button.classList.remove('holding');holdState=null}
-function completeHold(action){if(!['measure','timer'].includes(screen))return;if(action==='start'&&!active){start();return}if(action==='finish'&&active){const stoppedAt=Date.now();showDialog('トレーニングを終了しますか？','終了すると、記録の確定画面へ進みます。',()=>finish(stoppedAt),'終了する','計測を続ける')}}
-function beginHold(button,kind,pointer){cancelHold();const action=button.dataset.hold;holdState={button,kind,pointer,timeout:null};button.style.setProperty('--hold-duration',HOLD_MS+'ms');button.classList.add('holding');holdState.timeout=setTimeout(()=>{if(!holdState)return;cancelHold();completeHold(action)},HOLD_MS)}
-app.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-hold]');if(!b||e.isPrimary===false||e.button!==0)return;e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}beginHold(b,'pointer',e.pointerId)});
+function completeHold(action,button){if(!['measure','timer'].includes(screen))return;if(action==='start'&&!active){start(button);return}if(action==='finish'&&active){const stoppedAt=Date.now();showDialog('トレーニングを終了しますか？','終了すると、記録の確定画面へ進みます。',()=>finish(stoppedAt),'終了する','計測を続ける')}}
+function beginHold(button,kind,pointer){if(button.disabled)return;cancelHold();const action=button.dataset.hold;holdState={button,kind,pointer,timeout:null};button.style.setProperty('--hold-duration',HOLD_MS+'ms');button.classList.add('holding');holdState.timeout=setTimeout(()=>{if(holdState?.button!==button)return;cancelHold();if(!button.isConnected)return;completeHold(action,button)},HOLD_MS)}
+app.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-hold]');if(!b||b.disabled||e.isPrimary===false||e.button!==0)return;e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}beginHold(b,'pointer',e.pointerId)});
 app.addEventListener('pointermove',e=>{if(!holdState||holdState.kind!=='pointer'||holdState.pointer!==e.pointerId)return;const r=holdState.button.getBoundingClientRect();if(e.clientX<r.left-8||e.clientX>r.right+8||e.clientY<r.top-8||e.clientY>r.bottom+8)cancelHold()});
 app.addEventListener('pointerup',e=>{if(holdState?.kind==='pointer'&&holdState.pointer===e.pointerId){cancelHold();toast('長押しで操作してください')}});
 app.addEventListener('pointercancel',cancelHold);app.addEventListener('lostpointercapture',cancelHold);app.addEventListener('contextmenu',e=>{if(e.target.closest('[data-hold]'))e.preventDefault()});
